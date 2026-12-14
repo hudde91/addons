@@ -6,7 +6,7 @@ Tre addons för WoW Forever (Interface 16001), byggda för en Alliance Warlock p
 |---|---|---|
 | **CraftLeveler** | Visar vilket recept som ger skill-up nu (Tailoring, Cooking, First Aid, Enchanting och andra yrken), räknar material och köper vendor-material | `/cl` |
 | **GatherTools** | Dubbelklicka höger musknapp för att fiska. Knapp som disenchantar nästa gröna/blå item | `/gt` |
-| **WarlockPvP** | Visar dina DoTs på målet, Fear-DR och vilken spell som är bäst härnäst. Kastar aldrig något själv | `/wpvp` |
+| **WarlockPvP** | Visar dina DoTs, Conflagrate/Shadowburn, Fear-DR och vilken spell som är bäst härnäst (Destruction som standard, `/wpvp preset affli` för Affliction). Kastar aldrig något själv | `/wpvp` |
 
 Makron för PvP finns i [WarlockPvP/MACROS.md](WarlockPvP/MACROS.md).
 

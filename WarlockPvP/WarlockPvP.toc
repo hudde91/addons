@@ -2,7 +2,7 @@
 ## Title: WarlockPvP
 ## Notes: Visar dina DoTs på målet, Fear-DR och vilken spell som är bäst härnäst. Kastar aldrig något själv.
 ## Author: Martin
-## Version: 0.1.0
+## Version: 0.2.0
 ## SavedVariablesPerCharacter: WarlockPvPDB
 
 WarlockPvP.lua

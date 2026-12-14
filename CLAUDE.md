@@ -24,7 +24,7 @@ Användaren spelar en Alliance Warlock på en PvP-server och skriver på svenska
 
 - `CraftLeveler/` – yrkesrådgivare: `Backend.lua` (C_TradeSkillUI + Classic-fallback), `Core.lua` (DB, plan, slash), `UI.lua`, `Merchant.lua`.
 - `GatherTools/` – `Fishing.lua` (dubbelklick via override-binding till secure button), `Disenchant.lua` (secure macro-knapp).
-- `WarlockPvP/` – DoT/Fear-DR-rådgivare med exakt läge (läsbara auror) och uppskattat läge (egna `UNIT_SPELLCAST_SUCCEEDED`). `MACROS.md` med makron.
+- `WarlockPvP/` – DoT/Fear-DR-rådgivare med presets (`destro` standard, användaren spelar Destruction i PvP; `affli`) med exakt läge (läsbara auror) och uppskattat läge (egna `UNIT_SPELLCAST_SUCCEEDED`). `MACROS.md` med makron.
 - `install.ps1` – junctions in i AddOns på Windows. `scripts/build.sh` – zippar till `dist/`.
 
 ## Arbetssätt

@@ -6,6 +6,39 @@ Skapa makron i spelet med `/macro`. `#showtooltip` gör att ikonen visar rätt s
 > I WoW Forever heter Curse of Agony **Bane of Agony**. Byt namnet i makrona om din klient säger något annat.
 > Testa varje makro på ett träningsmål först.
 
+## Destruction (din spec)
+
+WarlockPvP använder Destruction-prioriteringen som standard: Shadowburn (när målet är under 25 % och hälsan går att läsa) → Immolate → Conflagrate → Corruption → Fear → Bane of Agony → Incinerate → Searing Pain → Shadow Bolt. Byt med `/wpvp preset affli` eller `/wpvp preset destro`.
+
+### D1. Burst-öppning (tryck samma knapp flera gånger)
+
+```
+#showtooltip
+/castsequence [@target,harm,nodead] reset=target/combat/12 Immolate, Conflagrate, Searing Pain, Searing Pain
+```
+
+Immolate först, sedan Conflagrate medan Immolate sitter. `reset=12` börjar om efter 12 sekunder utan tryck, ungefär när Conflagrate är redo igen.
+Om du har Incinerate (31-poängstalangen) kan du byta Searing Pain mot Incinerate. Den slår 25 % hårdare så länge Immolate sitter på målet.
+
+### D2. Shadowburn (avslut, kräver Soul Shard)
+
+```
+#showtooltip Shadowburn
+/stopcasting
+/cast [@target,harm,nodead] Shadowburn
+```
+
+Ikonen i WarlockPvP visar **KILL** när målet är under 25 %, men bara om spelet låter addonen läsa hälsan.
+
+### D3. Searing Pain på flytten
+
+```
+#showtooltip Searing Pain
+/cast [@mouseover,harm,nodead][@target,harm,nodead] Searing Pain
+```
+
+Kort kasttid och mycket hot. Använd den när du inte hinner med Shadow Bolt eller Incinerate.
+
 ## 1. DoT-sekvens (tryck samma knapp flera gånger)
 
 ```

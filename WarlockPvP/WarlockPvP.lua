@@ -25,16 +25,35 @@ local SPELLS = {
   immolate   = { id = 348,   dur = 15, kind = "dot", aliases = { "Immolate" } },
   siphon     = { id = 18265, dur = 30, kind = "dot", aliases = { "Siphon Life" } },
   fear       = { id = 5782,  kind = "cc",  aliases = { "Fear" } },
-  coil       = { id = 6789,  kind = "cd",  aliases = { "Death Coil" } },
-  howl       = { id = 5484,  kind = "cd",  aliases = { "Howl of Terror" } },
+  -- cd = cooldown i sekunder (Classic-värde), används bara om klienten döljer cooldowns.
+  coil       = { id = 6789,  kind = "cd",  cd = 120, aliases = { "Death Coil" } },
+  howl       = { id = 5484,  kind = "cd",  cd = 40,  aliases = { "Howl of Terror" } },
+  -- Destruction
+  conflagrate = { id = 17962, kind = "cd", cd = 10, needs = "immolate", aliases = { "Conflagrate" } },
+  shadowburn  = { id = 17877, kind = "cd", cd = 15, execute = 0.25, shard = true, aliases = { "Shadowburn" } },
+  incinerate  = { id = 29722, kind = "filler", needs = "immolate", aliases = { "Incinerate" } },
+  searingpain = { id = 5676,  kind = "filler", aliases = { "Searing Pain" } },
   shadowbolt = { id = 686,   kind = "filler", aliases = { "Shadow Bolt" } },
   drain      = { id = 689,   kind = "filler", aliases = { "Drain Life" } },
 }
 local DOT_ORDER = { "corruption", "agony", "immolate", "siphon" }
-local CD_ORDER = { "coil", "howl" }
+local CD_ORDER = { "conflagrate", "shadowburn", "coil", "howl" }
+
+-- Färdiga prioritetslistor. Spells du inte kan hoppas över automatiskt.
+local PRESETS = {
+  -- Destruction: burst. Immolate -> Conflagrate, Shadowburn som avslut,
+  -- Corruption för tryck, Fear när du behöver andrum.
+  destro = { "shadowburn", "immolate", "conflagrate", "corruption", "fear", "agony",
+             "incinerate", "searingpain", "shadowbolt" },
+  -- Affliction: DoTs först, Fear tidigt, Drain Life som filler.
+  affli  = { "corruption", "agony", "fear", "siphon", "immolate", "drain", "shadowbolt" },
+}
+local OLD_DEFAULT_PRIO = "corruption agony fear siphon immolate shadowbolt"
+local SHARD_ITEM = 6265
 
 local DEFAULTS = {
-  prio = { "corruption", "agony", "fear", "siphon", "immolate", "shadowbolt" },
+  preset = "destro",
+  prio = PRESETS.destro,
   suggestFear = true,
   fearDuration = 10,  -- uppskattad Fear-längd på spelare vid full DR (sekunder)
   drReset = 18,       -- sekunder efter att Fear tagit slut innan DR nollställs
@@ -53,6 +72,7 @@ local spellName = {}  -- key -> visningsnamn
 local targets = {}
 local exactMode = false
 local warnedFear = false
+local lastCast = {}   -- key -> GetTime() för spells med cooldown
 
 ---------------------------------------------------------------------------
 -- Hjälp
@@ -208,20 +228,62 @@ local function OnSpellSucceeded(spellID)
   elseif key == "fear" then
     OnFearCast()
   end
+  if s.cd then lastCast[key] = GetTime() end
   C_Timer.After(0.3, SyncFromAuras)
 end
 
 ---------------------------------------------------------------------------
 -- Cooldowns
 ---------------------------------------------------------------------------
--- Returnerar true/false, eller nil om det inte går att avgöra (secret).
+-- Returnerar true/false. Om klienten döljer cooldownen (secret) räknar vi
+-- från ditt senaste kast och spellens standard-cooldown.
 local function CooldownReady(key)
-  if not C_Spell or not C_Spell.GetSpellCooldown then return nil end
-  local ok, info = pcall(C_Spell.GetSpellCooldown, spellName[key] or SPELLS[key].id)
-  if not ok or not info then return nil end
-  if IsSecret(info.startTime) or IsSecret(info.duration) then return nil end
-  if info.duration == 0 or info.duration <= 1.5 then return true end -- GCD räknas som redo
-  return (info.startTime + info.duration - GetTime()) <= 0
+  if C_Spell and C_Spell.GetSpellCooldown then
+    local ok, info = pcall(C_Spell.GetSpellCooldown, spellName[key] or SPELLS[key].id)
+    if ok and info and not IsSecret(info.startTime) and not IsSecret(info.duration) then
+      if info.duration == 0 or info.duration <= 1.5 then return true end -- GCD räknas som redo
+      return (info.startTime + info.duration - GetTime()) <= 0
+    end
+  end
+  local last, cd = lastCast[key], SPELLS[key].cd or 0
+  return not last or (GetTime() - last) >= cd
+end
+
+-- Målets hälsa i procent (0-1), eller nil om den är dold (secret).
+local function TargetHealthPct()
+  if UnitHealthPercent then
+    local ok, p = pcall(UnitHealthPercent, "target")
+    if ok and type(p) == "number" and not IsSecret(p) then
+      return p > 1 and p / 100 or p
+    end
+  end
+  local ok1, hp = pcall(UnitHealth, "target")
+  local ok2, max = pcall(UnitHealthMax, "target")
+  if ok1 and ok2 and not IsSecret(hp) and not IsSecret(max) and type(max) == "number" and max > 0 then
+    return hp / max
+  end
+  return nil
+end
+
+local function HasShard()
+  if C_Item and C_Item.GetItemCount then
+    local ok, n = pcall(C_Item.GetItemCount, SHARD_ITEM)
+    if ok and type(n) == "number" then return n > 0 end
+  end
+  return true -- vet inte: anta ja
+end
+
+-- Uppfyller spellen sina krav (Immolate på målet, shard, execute)?
+local function Usable(key, st)
+  local s = SPELLS[key]
+  if s.needs and Remaining(st and st.dots[s.needs]) <= 0 then return false end
+  if s.shard and not HasShard() then return false end
+  if s.execute then
+    local pct = TargetHealthPct()
+    -- Dold hälsa: föreslå inte automatiskt, ikonen visar ändå att den är redo.
+    if not pct or pct > s.execute then return false end
+  end
+  return true
 end
 
 ---------------------------------------------------------------------------
@@ -231,14 +293,14 @@ local function Suggest()
   local st = State(false)
   for _, key in ipairs(db.prio) do
     local s = SPELLS[key]
-    if s and known[key] then
+    if s and known[key] and Usable(key, st) then
       if key == "fear" then
         local fearLeft = Remaining(st and st.fearEnd)
         if db.suggestFear and DRStage(st) < 3 and fearLeft <= 0 then return key end
       elseif s.kind == "dot" then
         if Remaining(st and st.dots[key]) < 1.5 then return key end
       elseif s.kind == "cd" then
-        if CooldownReady(key) == true then return key end
+        if CooldownReady(key) then return key end
       else
         return key
       end
@@ -278,7 +340,7 @@ end
 
 local function CreateUI()
   frame = CreateFrame("Frame", "WarlockPvPFrame", UIParent, "BackdropTemplate")
-  frame:SetSize(300, 86)
+  frame:SetSize(350, 86)
   frame:SetBackdrop({
     bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
     edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -383,8 +445,23 @@ local function UpdateUI()
     if known[key] then
       ic:Show()
       ic.tex:SetTexture(GetIcon(key))
-      ic.border:SetColorTexture(0, 0, 0, 0.8)
       ic.text:SetText("")
+      -- Ljus kant när spellen går att använda just nu (t.ex. Conflagrate med
+      -- Immolate på målet). Grå när kravet saknas.
+      local s = SPELLS[key]
+      local requirementMet = (not s.needs or Remaining(st and st.dots[s.needs]) > 0)
+        and (not s.shard or HasShard())
+      if requirementMet and CooldownReady(key) then
+        ic.border:SetColorTexture(1, 0.6, 0.1, 0.95)
+        ic.tex:SetDesaturated(false)
+      else
+        ic.border:SetColorTexture(0, 0, 0, 0.8)
+        ic.tex:SetDesaturated(not requirementMet)
+      end
+      if s.execute then
+        local pct = TargetHealthPct()
+        if pct and pct <= s.execute then ic.text:SetText("|cffff4040KILL|r") end
+      end
       if C_Spell and C_Spell.GetSpellCooldown then
         local ok, info = pcall(C_Spell.GetSpellCooldown, spellName[key] or SPELLS[key].id)
         if ok and info then
@@ -455,8 +532,20 @@ ev:SetScript("OnEvent", function(self, event, ...)
     if ... ~= ADDON then return end
     WarlockPvPDB = WarlockPvPDB or {}
     db = WarlockPvPDB
+    -- Version 0.1.0 sparade Affliction-prion som standard: byt till Destruction.
+    if type(db.prio) == "table" and db.preset == nil and table.concat(db.prio, " ") == OLD_DEFAULT_PRIO then
+      db.prio = nil
+    end
     for k, v in pairs(DEFAULTS) do
-      if db[k] == nil then db[k] = v end
+      if db[k] == nil then
+        if type(v) == "table" then
+          local copy = {}
+          for i, x in ipairs(v) do copy[i] = x end
+          db[k] = copy
+        else
+          db[k] = v
+        end
+      end
     end
   elseif event == "PLAYER_LOGIN" then
     local _, class = UnitClass("player")
@@ -508,8 +597,8 @@ SlashCmdList.WARLOCKPVP = function(msg)
   elseif cmd == "prio" then
     if arg == "" then
       Print("Prioritet: " .. table.concat(db.prio, " > "))
-      Print("Ändra: /wpvp prio corruption agony fear immolate shadowbolt")
-      Print("Nycklar: corruption agony immolate siphon fear coil howl shadowbolt drain")
+      Print("Ändra: /wpvp prio immolate conflagrate corruption fear searingpain")
+      Print("Nycklar: corruption agony immolate siphon fear coil howl conflagrate shadowburn incinerate searingpain shadowbolt drain")
       return
     end
     local list = {}
@@ -519,6 +608,16 @@ SlashCmdList.WARLOCKPVP = function(msg)
     if #list > 0 then
       db.prio = list
       Print("Prioritet: " .. table.concat(db.prio, " > "))
+    end
+  elseif cmd == "preset" then
+    local name = arg:lower()
+    if PRESETS[name] then
+      db.preset = name
+      db.prio = {}
+      for i, x in ipairs(PRESETS[name]) do db.prio[i] = x end
+      Print("Preset " .. name .. ": " .. table.concat(db.prio, " > "))
+    else
+      Print("Använd: /wpvp preset destro  eller  /wpvp preset affli")
     end
   elseif cmd == "fear" then
     db.suggestFear = not db.suggestFear
@@ -537,6 +636,9 @@ SlashCmdList.WARLOCKPVP = function(msg)
     local ok, guid = pcall(UnitGUID, "target")
     Print("  Mål-GUID läsbart: " .. tostring(ok and guid ~= nil and not IsSecret(guid)))
     Print("  Auror läsbara: " .. tostring(ScanAuras() ~= nil) .. " (testa i och utanför strid)")
+    local pct = TargetHealthPct()
+    Print("  Målets hälsa läsbar: " .. tostring(pct ~= nil) .. (pct and (" (" .. math.floor(pct * 100) .. "%)") or ""))
+    Print("  Preset: " .. tostring(db.preset) .. "  Prio: " .. table.concat(db.prio, " > "))
     Print("  combat log-API: " .. tostring(CombatLogGetCurrentEventInfo ~= nil))
     local names = {}
     for key in pairs(SPELLS) do
@@ -548,6 +650,6 @@ SlashCmdList.WARLOCKPVP = function(msg)
     db.pos = nil
     if frame then frame:ClearAllPoints() frame:SetPoint("CENTER", UIParent, "CENTER", 0, -180) end
   else
-    Print("/wpvp lock, /wpvp prio [...], /wpvp fear, /wpvp feardur N, /wpvp sound, /wpvp all, /wpvp diag, /wpvp reset")
+    Print("/wpvp preset destro|affli, /wpvp lock, /wpvp prio [...], /wpvp fear, /wpvp feardur N, /wpvp sound, /wpvp all, /wpvp diag, /wpvp reset")
   end
 end
