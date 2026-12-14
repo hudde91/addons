@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: CraftLeveler
+## Notes: Visar vilket recept som ger skill-up just nu, planerar inköp och köper vendor-material. Tailoring, Cooking, First Aid, Enchanting m.fl.
+## Author: Martin
+## Version: 0.1.0
+## SavedVariablesPerCharacter: CraftLevelerDB
+
+Util.lua
+Backend.lua
+UI.lua
+Merchant.lua
+Core.lua

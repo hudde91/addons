@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: GatherTools
+## Notes: Dubbelklicka med höger musknapp för att fiska, och en knapp som disenchantar nästa gröna/blå item.
+## Author: Martin
+## Version: 0.1.0
+## SavedVariablesPerCharacter: GatherToolsDB
+
+Core.lua
+Fishing.lua
+Disenchant.lua
